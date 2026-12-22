@@ -23,18 +23,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
-      changed: ${{ steps.run.outputs.changed }}
+      changed: ${{ steps.zbir.outputs.changed }}
+      klipy_error: ${{ steps.run.outputs.error || steps.stan.outputs.error }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.13"
       - name: ffmpeg і yt-dlp
+        continue-on-error: true
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           pip install "yt-dlp==2026.11.23"
       - name: пульс репозиторію
+        continue-on-error: true
         run: |
           if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt $(( 45 * 86400 )) ]; then
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --allow-empty -m "pulse"
@@ -42,18 +45,50 @@ jobs:
           fi
       - name: кліпи
         id: run
+        timeout-minutes: 15
+        continue-on-error: true
         env:
           FORCE: ${{ inputs.force && '--force' || '' }}
         run: |
           rc=0
-          python3 -I onovyty.py --out "$RUNNER_TEMP/site" --base "https://steptonite.github.io/tremba-klipy/" $FORCE || rc=$?
+          python3 -I onovyty.py --out "$RUNNER_TEMP/klipy" --base "https://steptonite.github.io/tremba-klipy/" $FORCE || rc=$?
           case $rc in
-            0)  echo "changed=true" >> "$GITHUB_OUTPUT" ;;
+            0)  ;;
             10) echo "::notice::без змін" ;;
             20) echo "::warning::менше 3 придатних кліпів, стара версія лишається" ;;
+            *)  echo "::error::кліпи не зібрано"; echo "error=true" >> "$GITHUB_OUTPUT" ;;
+          esac
+      # помилка встановлення ffmpeg чи зависання кліпів теж мають зробити запуск червоним
+      - name: стан кліпів
+        id: stan
+        if: steps.run.outcome != 'success'
+        run: |
+          echo "::error::крок кліпів не завершився"
+          echo "error=true" >> "$GITHUB_OUTPUT"
+          [ ! -e "$RUNNER_TEMP/klipy" ] || mv "$RUNNER_TEMP/klipy" "$RUNNER_TEMP/klipy.bad"
+      - name: ютуб (раз на добу)
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          pip install "playwright==1.55.0"
+          python3 -m playwright install --with-deps chromium
+          rc=0
+          python3 -I yutub.py zniaty --out "$RUNNER_TEMP/yt" --base "https://steptonite.github.io/tremba-klipy/" || rc=$?
+          case $rc in
+            0|10|20) ;;
+            *) echo "::warning::ютуб не знято, стара версія лишається" ;;
+          esac
+      - name: скласти сайт (кліпи + ютуб)
+        id: zbir
+        run: |
+          rc=0
+          python3 -I yutub.py zibraty --klipy "$RUNNER_TEMP/klipy" --yt "$RUNNER_TEMP/yt" --out "$RUNNER_TEMP/site" --base "https://steptonite.github.io/tremba-klipy/" || rc=$?
+          case $rc in
+            0)  echo "changed=true" >> "$GITHUB_OUTPUT" ;;
+            10) echo "::notice::викладати нічого" ;;
             *)  exit $rc ;;
           esac
-      - if: steps.run.outputs.changed == 'true'
+      - if: steps.zbir.outputs.changed == 'true'
         uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: ${{ runner.temp }}/site
@@ -68,3 +103,11 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5.0.1
+
+  # викладка вже пройшла; запуск усе одно червоний, якщо кліпи зламались
+  klipy-zlamani:
+    needs: build
+    if: needs.build.outputs.klipy_error == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: exit 1
