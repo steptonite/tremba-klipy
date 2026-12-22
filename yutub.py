@@ -86,7 +86,8 @@ def capture():
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=MUTE)
         try:
-            page = browser.new_page(viewport={"width": 1600, "height": 900}, locale="uk-UA")
+            # 1920x1080: під шапкою каналу вміщаються два ряди відео; картинка виходить 1600x900
+            page = browser.new_page(viewport={"width": 1920, "height": 1080}, device_scale_factor=1600 / 1920, locale="uk-UA")
             page.goto(URL, wait_until="domcontentloaded", timeout=60_000)
             reject = page.get_by_role("button", name=re.compile("Відхилити все|Reject all", re.I)).first
             try:
@@ -120,6 +121,10 @@ def take(base, out, grab=capture, now=None):
     why = check(shot)
     if why:
         print("::warning::ютуб не знято, стара версія лишається. " + why.replace("\n", " "))
+        if shot.get("jpg"):  # невдалий кадр для огляду, на сайт не йде
+            bad = Path(str(out) + "_bad")
+            bad.mkdir(parents=True, exist_ok=True)
+            (bad / "kadr.jpg").write_bytes(shot["jpg"])
         return SKIP
     name = f"yt-{hashlib.sha256(shot['jpg']).hexdigest()[:12]}.jpg"
     out = Path(out)

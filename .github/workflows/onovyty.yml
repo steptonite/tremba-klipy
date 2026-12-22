@@ -78,6 +78,15 @@ jobs:
             0|10|20) ;;
             *) echo "::warning::ютуб не знято, стара версія лишається" ;;
           esac
+      - name: невдалий кадр ютуба (для огляду, 1 день)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: yt-bad
+          path: ${{ runner.temp }}/yt_bad
+          if-no-files-found: ignore
+          retention-days: 1
       - name: скласти сайт (кліпи + ютуб)
         id: zbir
         run: |
