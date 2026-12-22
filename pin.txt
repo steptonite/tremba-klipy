@@ -1,0 +1,6 @@
+# закріплені, по одному на рядок: <id>  або  <id> <URL кліпу> (URL потрібен, якщо кліп старший за 30 днів)
+# переглянуті вручну; лише добирають місця, коли нових придатних бракує
+2014748314 https://www.twitch.tv/thetremba/clip/CoweringGiantEndiveCorgiDerp-3DsfBBeJYXXr29EN
+919907691 https://www.twitch.tv/thetremba/clip/EasyCarefulGiraffeTinyFace-NVCXcAFRiL9j5Izb
+1756064840 https://www.twitch.tv/thetremba/clip/MoralFantasticMochaBudStar-DbaqacwaQVbtchY_
+1582671434 https://www.twitch.tv/thetremba/clip/SincereAliveBillHoneyBadger--RXjtEBgwntRYXor
