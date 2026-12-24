@@ -9,8 +9,8 @@ HERE = Path(__file__).resolve().parent
 CHANNEL = "thetremba"
 DUR_MIN, DUR_MAX, CUT = 8, 60, 20
 MIN_VIEWS = 100
-N_MAX, N_MIN = 6, 3
-CLIP_BYTES, TOTAL_BYTES = 2_400_000, 15_000_000
+N_MAX, N_MIN = 18, 3  # по 6 на монітор
+CLIP_BYTES, TOTAL_BYTES = 2_400_000, 46_000_000
 SLOTS = (1, 2, 4)
 ID_RE = re.compile(r"[A-Za-z0-9_-]{1,40}")
 URL_RE = re.compile(r"https://(www\.twitch\.tv/%s/clip|clips\.twitch\.tv)/[A-Za-z0-9_-]+" % CHANNEL)
@@ -145,7 +145,9 @@ def encode(src, mp4, jpg):
     start = max(0.0, float(run(probe + [str(src)])) - CUT)  # момент зазвичай у кінці кліпу
     for crf in (26, 29, 32, 35, 38):
         run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{start:.3f}", "-i", str(src), "-t", str(CUT), "-map", "0:v:0",
-             "-an", "-sn", "-dn", "-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
+             "-map", "0:a:0?", "-sn", "-dn", "-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
+             # N703: кліпи зі звуком, гучність вирівняна (у кімнаті мовчать, доки не ввімкнуть «Звук монітора»)
+             "-af", "loudnorm=I=-18:TP=-2:LRA=11", "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-ar", "48000",
              "-map_metadata", "-1", "-map_chapters", "-1", "-movflags", "+faststart", str(mp4)], 600)
         if mp4.stat().st_size <= CLIP_BYTES:
             break
@@ -180,6 +182,9 @@ def build(a):
     old = [i for i in state.get("prev", []) if isinstance(i, str) and ID_RE.fullmatch(i)]
     slugs = dict(state.get("slug", {}))
     banned = {i for i in cur + old if i in blok or slugs.get(i) in blok}
+    snd = 1 if state.get("snd") == 1 else 0
+    if cur and not snd:  # опубліковані ще без звуку: перекодувати всі один раз
+        a.force = True
     if not banned and len(cands) < N_MIN:
         return FEW
     if not banned and not a.force and cur and {str(c["id"]) for c in cands[:N_MAX]} == set(cur):
@@ -232,13 +237,15 @@ def build(a):
             ids = [i for i in cur if i not in banned and reuse(i)]
         elif not banned and not a.force and set(ids) == set(cur):
             return SAME
+        else:
+            snd = 1
         # попереднє покоління лишаємо на сайті: у відкритих вкладках ще старий список
         prev = [i for i in cur if i not in ids and i not in banned and i not in blok and slugs.get(i) not in blok and reuse(i)]
         for f in (site / "vid").iterdir():  # тимчасова тека: зайве не публікуємо
             if f.stem not in ids + prev:
                 f.unlink()
         (site / "vid.json").write_text(json.dumps(manifest(ids), separators=(",", ":")), encoding="utf-8")
-        (site / "state.json").write_text(json.dumps({"cur": ids, "prev": prev, "slug": {i: slugs[i] for i in ids + prev if i in slugs}}), encoding="utf-8")
+        (site / "state.json").write_text(json.dumps({"cur": ids, "prev": prev, "snd": snd, "slug": {i: slugs[i] for i in ids + prev if i in slugs}}), encoding="utf-8")
         log(f"нова версія: {len(ids)} кліпів, {total / 1e6:.2f} МБ (+{len(prev)} старих)")
         shutil.copytree(site, a.out)
     return OK
